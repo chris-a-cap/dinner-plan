@@ -75,7 +75,7 @@ h1 { margin: 0; font-size: 20px; letter-spacing: -.01em; }
 .ghost.lifted { scale: 1.05; rotate: -1.2deg; box-shadow: 0 16px 34px rgba(0,0,0,.3); }
 .ghost.landing { transition: transform .17s cubic-bezier(.2,.8,.3,1), scale .17s ease, rotate .17s ease, box-shadow .17s ease; }
 body.is-dragging { user-select: none; -webkit-user-select: none; }
-.edge { position: fixed; top: 28%; bottom: 28%; width: 34px; z-index: 45; display: grid; place-items: center; font-size: 30px;
+.edge { position: fixed; top: 22%; bottom: 22%; width: 56px; z-index: 45; display: grid; place-items: center; font-size: 30px;
   color: var(--accent); background: var(--accent-soft); opacity: 0; pointer-events: none; transition: opacity .15s, background .15s; }
 #edgeL { left: 0; border-radius: 0 18px 18px 0; } #edgeR { right: 0; border-radius: 18px 0 0 18px; }
 body.is-dragging .edge { opacity: .55; }

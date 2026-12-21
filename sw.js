@@ -1,5 +1,5 @@
 // Keeps the app shell available offline: try the network first, fall back to the last saved copy.
-const CACHE = 'dinner-plan-v3';
+const CACHE = 'dinner-plan-v4';
 self.addEventListener('install', (e) => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(
   caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())

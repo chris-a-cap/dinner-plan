@@ -36,7 +36,7 @@ async function init() {
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !drag) location.reload(); });
   }
 }
-const APP_VERSION = '3';
+const APP_VERSION = '4';
 function banner(msg) { const b = $('#banner'); b.textContent = msg; b.hidden = false; }
 
 /* ---------- undo-able edits ---------- */
@@ -270,7 +270,7 @@ function moveDrag(x, y) {
     if (date) { row.classList.add('over'); row.dataset.hint = store.days.has(date) ? '⇄ Swap' : 'Move here'; }
     drag.over = date;
   }
-  const dir = x < 44 ? -1 : x > innerWidth - 44 ? 1 : 0; // hold at a screen edge to flip weeks
+  const dir = x < 80 ? -1 : x > innerWidth - 80 ? 1 : 0; // hold near a screen edge to flip weeks
   if (dir !== drag.edgeDir) {
     clearTimeout(drag.edgeTimer);
     drag.edgeDir = dir;
@@ -278,9 +278,10 @@ function moveDrag(x, y) {
     if (dir) drag.edgeTimer = setTimeout(function flip() {
       if (!drag) return;
       slideWeek(dir);
+      if (navigator.vibrate) navigator.vibrate(10);
       drag.over = null;
-      drag.edgeTimer = setTimeout(flip, 900);
-    }, 550);
+      drag.edgeTimer = setTimeout(flip, 750);
+    }, 330);
   }
 }
 function endDrag(cancelled) {
