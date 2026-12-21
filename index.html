@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Dinner Plan</title>
+<meta name="theme-color" content="#2f7d5b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Dinner Plan">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="banner" hidden></div>
+
+<header>
+  <div class="nav" id="weekNav">
+    <button id="prev" class="round" aria-label="Previous week">‹</button>
+    <div class="ttl"><h1 id="title"></h1><div id="sub"></div></div>
+    <button id="next" class="round" aria-label="Next week">›</button>
+  </div>
+  <div class="tools" id="weekTools">
+    <button id="today" class="chip">Today</button>
+    <button id="copyLast" class="chip">Copy last week</button>
+  </div>
+  <div class="nav" id="favNav" hidden><div class="ttl"><h1>Favorites</h1><div>Most cooked first</div></div></div>
+</header>
+
+<main>
+  <section id="weekView"><div id="list"></div></section>
+  <section id="favView" hidden></section>
+</main>
+
+<nav class="tabs">
+  <button data-view="week" class="on">Week</button>
+  <button data-view="fav">Favorites</button>
+</nav>
+
+<div id="sheet" hidden>
+  <div class="backdrop" id="backdrop"></div>
+  <form class="panel" id="form" autocomplete="off">
+    <div class="grab"></div>
+    <h2 id="sheetDate"></h2>
+    <div class="chips" id="tagChips"></div>
+    <div id="mealFields">
+      <label>Dinner
+        <input id="fName" placeholder="What's for dinner?" enterkeyhint="done">
+      </label>
+      <ul id="sugg" hidden></ul>
+      <label>Recipe link
+        <input id="fLink" type="url" inputmode="url" placeholder="https://…">
+      </label>
+      <label>Recipe text / notes
+        <textarea id="fNotes" rows="4" placeholder="Paste a recipe or add notes"></textarea>
+      </label>
+      <div class="photoRow">
+        <label class="btn">📷 Add photo<input id="fPhoto" type="file" accept="image/*" hidden></label>
+        <img id="fPrev" alt="Recipe photo" hidden>
+        <button type="button" id="fPhotoX" class="btn" hidden>Remove photo</button>
+      </div>
+    </div>
+    <div class="actions">
+      <button type="submit" class="primary">Save</button>
+      <button type="button" id="aCancel" class="btn">Cancel</button>
+    </div>
+    <div class="more" id="moreActions">
+      <button type="button" id="aCook" class="btn">Cooking view</button>
+      <button type="button" id="aRepeat" class="btn">Repeat next week</button>
+      <button type="button" id="aMove" class="btn">Move to…</button>
+      <button type="button" id="aDelete" class="btn danger">Delete</button>
+      <input type="date" id="moveDate" tabindex="-1" aria-hidden="true">
+    </div>
+  </form>
+</div>
+
+<div id="cook" hidden></div>
+<div id="toast" hidden></div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
