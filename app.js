@@ -29,8 +29,14 @@ async function init() {
   }
   window.addEventListener('mp-error', (e) => banner('Sync problem: ' + e.detail));
   render();
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) {
+    const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => reg.update()).catch(() => {});
+    // when a new version takes over, reload once so you are never stuck on an old copy
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !drag) location.reload(); });
+  }
 }
+const APP_VERSION = '3';
 function banner(msg) { const b = $('#banner'); b.textContent = msg; b.hidden = false; }
 
 /* ---------- undo-able edits ---------- */
@@ -127,7 +133,8 @@ function renderFav() {
       <div class="cm">Last cooked ${short(parse(s.last))}</div></div><div class="cnt">${s.count}×</div></div>`).join('')
     : '<div class="empty">Nothing here yet.<br>Tap the circle on a dinner card after you cook it and it will show up here.</div>';
   html += `<div class="fbtns"><button type="button" class="btn" id="exportBtn">Export my data</button>
-    <button type="button" class="btn" id="linkBtn">Copy private link</button></div>`;
+    <button type="button" class="btn" id="linkBtn">Copy private link</button></div>
+    <div class="cm" style="text-align:center;margin-top:18px">Dinner Plan version ${APP_VERSION}</div>`;
   $('#favView').innerHTML = html;
   $('#exportBtn').onclick = exportData;
   $('#linkBtn').onclick = copyLink;
