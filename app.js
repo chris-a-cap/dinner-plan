@@ -36,7 +36,7 @@ async function init() {
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !drag) location.reload(); });
   }
 }
-const APP_VERSION = '4';
+const APP_VERSION = '5';
 function banner(msg) { const b = $('#banner'); b.textContent = msg; b.hidden = false; }
 
 /* ---------- undo-able edits ---------- */
@@ -58,6 +58,7 @@ function toast(msg, undo) {
 
 /* ---------- rendering ---------- */
 function render() {
+  document.body.dataset.view = view;
   $('#weekView').hidden = view !== 'week';
   $('#favView').hidden = view !== 'fav';
   $('#weekNav').hidden = $('#weekTools').hidden = view !== 'week';
@@ -233,7 +234,8 @@ window.addEventListener('pointermove', (e) => {
   else if (dist > 5) startDrag(e.clientX, e.clientY);
 });
 window.addEventListener('pointerup', () => { if (drag) endDrag(); cancelPress(); });
-window.addEventListener('pointercancel', () => { if (drag) endDrag(true); cancelPress(); });
+// If the system interrupts a drag (e.g. an edge gesture), still drop the card where the finger last was.
+window.addEventListener('pointercancel', () => { if (drag) endDrag(!drag.over); cancelPress(); });
 document.addEventListener('touchmove', (e) => { if (drag) e.preventDefault(); }, { passive: false });
 function cancelPress() {
   if (press) { clearTimeout(press.timer); press.card.classList.remove('pressing'); }
