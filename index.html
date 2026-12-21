@@ -27,15 +27,18 @@
     <button id="copyLast" class="chip">Copy last week</button>
   </div>
   <div class="nav" id="favNav" hidden><div class="ttl"><h1>Favorites</h1><div>Most cooked first</div></div></div>
+  <div class="nav" id="shopNav" hidden><div class="ttl"><h1>Groceries</h1><div id="shopSub">Meals from today on</div></div></div>
 </header>
 
 <main>
   <section id="weekView"><div id="list"><div id="track"></div></div></section>
+  <section id="shopView" hidden></section>
   <section id="favView" hidden></section>
 </main>
 
 <nav class="tabs">
   <button data-view="week" class="on">Week</button>
+  <button data-view="shop">Groceries</button>
   <button data-view="fav">Favorites</button>
 </nav>
 
@@ -55,6 +58,9 @@
       </label>
       <label>Recipe text / notes
         <textarea id="fNotes" rows="4" placeholder="Paste a recipe or add notes"></textarea>
+      </label>
+      <label>Ingredients <span class="hint">(one per line, e.g. "2 onions")</span>
+        <textarea id="fIngr" rows="4" placeholder="1 lb ground beef&#10;8 tortillas&#10;2 onions"></textarea>
       </label>
       <div class="photoRow">
         <label class="btn">📷 Add photo<input id="fPhoto" type="file" accept="image/*" hidden></label>

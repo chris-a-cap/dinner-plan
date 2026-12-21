@@ -1,8 +1,8 @@
 # Dinner Plan
 
 A small shared 7-day dinner planner. Plain HTML/CSS/JavaScript, no build step.
-Phase 1 (this version): weekly planner, drag and drop (also across weeks), autocomplete from past meals, recipe link/photo/text,
-"night off" tags, favorites, undo, export, light/dark mode, works offline.
+Phase 1 + grocery list: weekly planner, drag and drop (also across weeks), autocomplete from past meals, recipe link/photo/text,
+"night off" tags, favorites, ingredient lists and a combined grocery list (check-offs, pantry staples), undo, export, light/dark mode, works offline.
 
 Until Firebase is connected the app runs in **demo mode** (saves only in the browser you are using).
 

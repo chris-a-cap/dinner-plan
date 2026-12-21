@@ -36,7 +36,7 @@ async function init() {
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !drag) location.reload(); });
   }
 }
-const APP_VERSION = '5';
+const APP_VERSION = '6';
 function banner(msg) { const b = $('#banner'); b.textContent = msg; b.hidden = false; }
 
 /* ---------- undo-able edits ---------- */
@@ -61,11 +61,92 @@ function render() {
   document.body.dataset.view = view;
   $('#weekView').hidden = view !== 'week';
   $('#favView').hidden = view !== 'fav';
+  $('#shopView').hidden = view !== 'shop';
   $('#weekNav').hidden = $('#weekTools').hidden = view !== 'week';
   $('#favNav').hidden = view !== 'fav';
+  $('#shopNav').hidden = view !== 'shop';
   document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.view === view));
-  if (view === 'week') renderWeek(); else renderFav();
+  if (view === 'week') renderWeek(); else if (view === 'shop') renderShop(); else renderFav();
 }
+
+/* ---------- grocery list ---------- */
+// Reads lines like "2 onions", "1 cup chopped onion", "salt". No unit math: the same ingredient from
+// different meals is simply listed on one line with each amount as written, e.g. "onion  2 + 1 cup".
+const UNITS = 'cups?|c|tbsp|tablespoons?|tsp|teaspoons?|oz|ounces?|lbs?|pounds?|g|grams?|kg|ml|l|liters?|cloves?|cans?|packages?|pkg|bunch(?:es)?|pinch|slices?|sticks?|heads?|stalks?|sprigs?|dash|jars?|bags?|box(?:es)?|bottles?|cartons?|containers?';
+const QTY = '(?:\\d+\\s+\\d+/\\d+|\\d+/\\d+|\\d*\\.?\\d+[¼½¾⅓⅔⅛]?|[¼½¾⅓⅔⅛])(?:\\s*-\\s*(?:\\d+/\\d+|\\d*\\.?\\d+))?';
+const LINE_RE = new RegExp(`^\\s*(${QTY})?\\s*(${UNITS})?\\.?\\s+(?:of\\s+)?(.+)$`, 'i');
+const PREP = /\b(chopped|diced|minced|sliced|fresh|large|medium|small|finely|roughly|peeled|grated|shredded|freshly|extra|big)\b/g;
+function parseIngredient(line) {
+  let s = line.replace(/^[\-•*\u2022]\s*/, '').trim();
+  if (!s || /:$/.test(s)) return null;
+  s = s.replace(/\([^)]*\)/g, '').replace(/,.*$/, '').trim(); // drop "(optional)" and ", chopped"
+  const m = LINE_RE.exec(s);
+  const qty = m && m[1] ? m[1].trim() : '', unit = m && m[2] ? m[2].trim() : '';
+  const rawName = (m ? m[3] : s).trim();
+  const label = rawName.replace(PREP, '').replace(/\s+/g, ' ').trim() || rawName;
+  const key = label.toLowerCase().replace(/ies$/, 'y').replace(/oes$/, 'o').replace(/([^s])s$/, '$1').replace(/[^a-z0-9]+/g, '-');
+  return { key, label, amount: `${qty} ${unit}`.trim() };
+}
+function buildShopping() {
+  const today = fmt(new Date());
+  const items = new Map(), missing = [];
+  for (const date of [...store.days.keys()].sort()) {
+    if (date < today) continue;
+    const e = store.days.get(date);
+    if (e.tag) continue;
+    const r = store.recipes.get(e.rkey);
+    const lines = r && r.ingredients ? r.ingredients.split('\n') : [];
+    const parsed = lines.map(parseIngredient).filter(Boolean);
+    if (!parsed.length) { missing.push({ date, name: e.name }); continue; }
+    for (const p of parsed) {
+      const it = items.get(p.key) || { key: p.key, label: p.label, amounts: [], meals: new Set() };
+      if (p.amount) it.amounts.push(p.amount);
+      it.meals.add(e.name);
+      items.set(p.key, it);
+    }
+  }
+  return { items: [...items.values()], missing };
+}
+function renderShop() {
+  const { items, missing } = buildShopping();
+  const sh = store.shopping, staples = sh.staples || {}, checked = sh.checked || {};
+  const live = items.filter((i) => !staples[i.key]);
+  const hidden = items.filter((i) => staples[i.key]);
+  live.sort((a, b) => (!!checked[a.key] - !!checked[b.key]) || a.label.localeCompare(b.label));
+  $('#shopSub').textContent = `${live.length} item${live.length === 1 ? '' : 's'} · meals from today on`;
+  let html = '';
+  if (missing.length) {
+    html += `<div class="missing">No ingredients saved yet for: ${missing.map((m) => `<button type="button" data-open="${m.date}">${esc(m.name)}</button>`).join(' ')}</div>`;
+  }
+  if (!live.length && !missing.length) html += '<div class="empty">Nothing to buy yet.<br>Plan some dinners and add their ingredients.</div>';
+  html += live.map((i) => `<div class="gi${checked[i.key] ? ' done' : ''}">
+      <button type="button" class="check" data-gk="${esc(i.key)}" aria-label="Got it">${checked[i.key] ? '✓' : ''}</button>
+      <div class="ct"><div class="gn">${esc(i.label)} <span class="ga">${esc(i.amounts.join(' + '))}</span></div>
+      <div class="gs">${esc([...i.meals].join(', '))}</div></div>
+      <button type="button" class="mini" data-staple="${esc(i.key)}" data-label="${esc(i.label)}">have it</button></div>`).join('');
+  if (Object.keys(checked).length) html += '<div class="fbtns"><button type="button" class="btn" id="uncheckAll">Uncheck all</button></div>';
+  if (hidden.length) {
+    html += '<div class="gh">Pantry staples (hidden)</div>' + hidden.map((i) => `<div class="gi done">
+      <div class="ct"><div class="gn">${esc(i.label)}</div></div>
+      <button type="button" class="mini" data-unstaple="${esc(i.key)}">put back</button></div>`).join('');
+  }
+  $('#shopView').innerHTML = html;
+}
+$('#shopView').addEventListener('click', (e) => {
+  const gk = e.target.closest('[data-gk]');
+  if (gk) return store.setShopping({ checked: { [gk.dataset.gk]: store.shopping.checked[gk.dataset.gk] ? null : true } });
+  const st = e.target.closest('[data-staple]');
+  if (st) {
+    const k = st.dataset.staple;
+    store.setShopping({ staples: { [k]: st.dataset.label } });
+    return toast(`${st.dataset.label} hidden: you always have it`, () => store.setShopping({ staples: { [k]: null } }));
+  }
+  const un = e.target.closest('[data-unstaple]');
+  if (un) return store.setShopping({ staples: { [un.dataset.unstaple]: null } });
+  const op = e.target.closest('[data-open]');
+  if (op) return openSheet(op.dataset.open);
+  if (e.target.closest('#uncheckAll')) store.setShopping({ checked: Object.fromEntries(Object.keys(store.shopping.checked).map((k) => [k, null])) });
+});
 
 function cardHtml(e, key) {
   const r = e.tag ? null : store.recipes.get(e.rkey);
@@ -314,7 +395,7 @@ function endDrag(cancelled) {
 }
 
 /* ---------- add / edit sheet ---------- */
-const f = { name: $('#fName'), link: $('#fLink'), notes: $('#fNotes') };
+const f = { name: $('#fName'), link: $('#fLink'), notes: $('#fNotes'), ingr: $('#fIngr') };
 
 function openSheet(date) {
   const e = store.days.get(date);
@@ -324,8 +405,9 @@ function openSheet(date) {
   f.name.value = e && !e.tag ? e.name : '';
   f.link.value = r ? r.link || '' : '';
   f.notes.value = r ? r.notes || '' : '';
+  f.ingr.value = r ? r.ingredients || '' : '';
   $('#moreActions').hidden = !e;
-  $('#aCook').hidden = !(r && (r.link || r.notes || r.photo));
+  $('#aCook').hidden = !(r && (r.link || r.notes || r.photo || r.ingredients));
   renderTags(); showPhoto(); $('#sugg').hidden = true;
   $('#sheet').hidden = false;
   if (!e) setTimeout(() => f.name.focus(), 50);
@@ -391,7 +473,7 @@ $('#sugg').addEventListener('pointerdown', (e) => {
   e.preventDefault();
   const s = stats().get(li.dataset.k), r = store.recipes.get(li.dataset.k);
   f.name.value = s.name;
-  if (r) { f.link.value = r.link || ''; f.notes.value = r.notes || ''; editing.photo = r.photo || ''; showPhoto(); } // bring all saved details along
+  if (r) { f.link.value = r.link || ''; f.notes.value = r.notes || ''; f.ingr.value = r.ingredients || ''; editing.photo = r.photo || ''; showPhoto(); } // bring all saved details along
   $('#sugg').hidden = true;
 });
 
@@ -404,7 +486,7 @@ $('#form').addEventListener('submit', (e) => {
     const name = f.name.value.trim();
     if (!name) return f.name.focus();
     const rkey = slug(name);
-    store.setRecipe(rkey, { name, link: f.link.value.trim(), notes: f.notes.value.trim(), photo: editing.photo || '' });
+    store.setRecipe(rkey, { name, link: f.link.value.trim(), notes: f.notes.value.trim(), ingredients: f.ingr.value.trim(), photo: editing.photo || '' });
     entry = { name, rkey, cooked: !!(prev && !prev.tag && prev.rkey === rkey && prev.cooked) };
   }
   closeSheet();
@@ -437,6 +519,7 @@ $('#aCook').onclick = async () => {
   closeSheet();
   const link = r.link ? `<p><a class="btn" href="${esc(r.link)}" target="_blank" rel="noopener">Open recipe link ↗</a></p>` : '';
   $('#cook').innerHTML = `<button type="button" class="btn" id="cookX">← Back</button><h2>${esc(r.name)}</h2>${link}
+    ${r.ingredients ? `<h3>Ingredients</h3><pre>${esc(r.ingredients)}</pre>` : ''}
     ${r.photo ? `<img src="${r.photo}" alt="">` : ''}${r.notes ? `<pre>${esc(r.notes)}</pre>` : ''}`;
   $('#cook').hidden = false;
   $('#cookX').onclick = () => { $('#cook').hidden = true; if (wake) { wake.release().catch(() => {}); wake = null; } };

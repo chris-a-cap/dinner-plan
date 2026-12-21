@@ -3,11 +3,8 @@ service cloud.firestore {
   match /databases/{database}/documents {
     // Everything lives under households/{longRandomId}/...
     // Nobody can list households, so you must know the ID (it is in your private link) to read or write.
-    // A signed-in (anonymous) user is required, and photos keep each record under Firestore's 1 MB limit.
-    match /households/{household}/days/{day} {
-      allow read, write: if request.auth != null;
-    }
-    match /households/{household}/recipes/{recipe} {
+    // A signed-in (anonymous) user is required. Covers days, recipes and the shopping list.
+    match /households/{household}/{document=**} {
       allow read, write: if request.auth != null;
     }
   }
