@@ -68,20 +68,40 @@ function cardHtml(e, key) {
     <div class="ct"><div class="cn">${esc(e.name)}</div>${bits ? `<div class="cm">${bits}</div>` : ''}</div></div>`;
 }
 
-function renderWeek() {
+function weekPanel(start) {
   const today = fmt(new Date());
-  $('#title').textContent = `${short(weekStart)} – ${short(addDays(weekStart, 6))}`;
-  const diff = Math.round((weekStart - mondayOf(new Date())) / (7 * 864e5));
-  $('#sub').textContent = diff === 0 ? 'This week' : diff === 1 ? 'Next week' : diff === -1 ? 'Last week'
-    : diff > 0 ? `In ${diff} weeks` : `${-diff} weeks ago`;
   let html = '';
   for (let i = 0; i < 7; i++) {
-    const date = addDays(weekStart, i), key = fmt(date), e = store.days.get(key);
+    const date = addDays(start, i), key = fmt(date), e = store.days.get(key);
     html += `<div class="day${key === today ? ' today' : ''}${key < today ? ' past' : ''}" data-date="${key}">
       <div class="dl"><b>${DAYNAMES[i]}</b><span>${date.getDate()}</span></div>
       <div class="slot">${e ? cardHtml(e, key) : `<button type="button" class="add" data-add="${key}">＋ Add dinner</button>`}</div></div>`;
   }
-  $('#list').innerHTML = html;
+  return `<div class="panel">${html}</div>`;
+}
+
+// The week view is a strip of three weeks (last, this, next) side by side; we slide the strip like a carousel.
+let sliding = false;
+function setTrack(dx, animate) {
+  const t = $('#track');
+  t.style.transition = animate ? 'transform .26s cubic-bezier(.22,.8,.3,1)' : 'none';
+  t.style.transform = `translateX(calc(-33.3333% + ${dx}px))`;
+}
+function slideWeek(n) { // n = +1 next week, -1 last week
+  if (sliding) return;
+  sliding = true;
+  setTrack(-n * $('#list').clientWidth, true);
+  setTimeout(() => { weekStart = addDays(weekStart, 7 * n); sliding = false; render(); }, 270);
+}
+
+function renderWeek() {
+  if (sliding) return;
+  $('#title').textContent = `${short(weekStart)} – ${short(addDays(weekStart, 6))}`;
+  const diff = Math.round((weekStart - mondayOf(new Date())) / (7 * 864e5));
+  $('#sub').textContent = diff === 0 ? 'This week' : diff === 1 ? 'Next week' : diff === -1 ? 'Last week'
+    : diff > 0 ? `In ${diff} weeks` : `${-diff} weeks ago`;
+  $('#track').innerHTML = weekPanel(addDays(weekStart, -7)) + weekPanel(weekStart) + weekPanel(addDays(weekStart, 7));
+  setTrack(0, false);
   if (drag) { const c = $(`.card[data-date="${drag.from}"]`); if (c) c.classList.add('dragging'); }
 }
 
@@ -128,9 +148,9 @@ async function copyLink() {
 }
 
 /* ---------- navigation ---------- */
-function goWeek(n) { weekStart = addDays(weekStart, 7 * n); render(); }
-$('#prev').onclick = () => goWeek(-1);
-$('#next').onclick = () => goWeek(1);
+const goWeek = slideWeek;
+$('#prev').onclick = () => slideWeek(-1);
+$('#next').onclick = () => slideWeek(1);
 $('#today').onclick = () => { weekStart = mondayOf(new Date()); render(); };
 document.querySelectorAll('.tabs button').forEach((b) => (b.onclick = () => { view = b.dataset.view; render(); window.scrollTo(0, 0); }));
 $('#copyLast').onclick = () => {
@@ -142,13 +162,30 @@ $('#copyLast').onclick = () => {
   if (!Object.keys(changes).length) return toast('Nothing to copy (last week is empty, or this week is already filled).');
   commit(changes, 'Copied last week');
 };
-let sx = 0, sy = 0;
-$('#weekView').addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
-$('#weekView').addEventListener('touchend', (e) => {
-  if (drag) return;
-  const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
-  if (Math.abs(dx) > 70 && Math.abs(dy) < 45) goWeek(dx < 0 ? 1 : -1);
+// Swipe: the weeks follow your finger; let go past a quarter of the screen (or flick) to change week.
+let sw = null;
+const listEl = $('#list');
+listEl.addEventListener('touchstart', (e) => {
+  if (drag || sliding || e.touches.length !== 1) return;
+  sw = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now(), dx: 0, mode: null };
 }, { passive: true });
+listEl.addEventListener('touchmove', (e) => {
+  if (!sw || drag) return;
+  const dx = e.touches[0].clientX - sw.x, dy = e.touches[0].clientY - sw.y;
+  if (!sw.mode && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) sw.mode = Math.abs(dx) > Math.abs(dy) * 1.2 ? 'h' : 'v';
+  if (sw.mode === 'h') { sw.dx = dx; setTrack(dx, false); if (e.cancelable) e.preventDefault(); }
+}, { passive: false });
+const endSwipe = () => {
+  if (!sw) return;
+  const s = sw; sw = null;
+  if (s.mode !== 'h') return;
+  const W = listEl.clientWidth, v = s.dx / Math.max(1, Date.now() - s.t);
+  if (s.dx < -W * 0.22 || v < -0.5) slideWeek(1);
+  else if (s.dx > W * 0.22 || v > 0.5) slideWeek(-1);
+  else setTrack(0, true);
+};
+listEl.addEventListener('touchend', endSwipe);
+listEl.addEventListener('touchcancel', () => { if (sw && sw.mode === 'h') setTrack(0, true); sw = null; });
 document.addEventListener('keydown', (e) => {
   if (e.target.matches('input,textarea') || !$('#sheet').hidden) return;
   if (e.key === 'ArrowLeft') goWeek(-1); else if (e.key === 'ArrowRight') goWeek(1);
@@ -176,7 +213,10 @@ $('#list').addEventListener('pointerdown', (e) => {
   const card = e.target.closest('.card');
   if (!card || e.target.closest('[data-check]') || (e.pointerType === 'mouse' && e.button !== 0)) return;
   press = { id: e.pointerId, x: e.clientX, y: e.clientY, from: card.dataset.date, card, touch: e.pointerType !== 'mouse' };
-  if (press.touch) press.timer = setTimeout(() => startDrag(e.clientX, e.clientY), 280);
+  if (press.touch) {
+    card.classList.add('pressing'); // tiny squish so you can feel the hold registering
+    press.timer = setTimeout(() => startDrag(e.clientX, e.clientY), 230);
+  }
 });
 window.addEventListener('pointermove', (e) => {
   if (drag) return moveDrag(e.clientX, e.clientY);
@@ -188,54 +228,79 @@ window.addEventListener('pointermove', (e) => {
 window.addEventListener('pointerup', () => { if (drag) endDrag(); cancelPress(); });
 window.addEventListener('pointercancel', () => { if (drag) endDrag(true); cancelPress(); });
 document.addEventListener('touchmove', (e) => { if (drag) e.preventDefault(); }, { passive: false });
-function cancelPress() { if (press) clearTimeout(press.timer); press = null; }
+function cancelPress() {
+  if (press) { clearTimeout(press.timer); press.card.classList.remove('pressing'); }
+  press = null;
+}
 
 function startDrag(x, y) {
   if (!press) return;
   const card = press.card;
+  card.classList.remove('pressing');
   const r = card.getBoundingClientRect();
   const ghost = card.cloneNode(true);
   ghost.classList.add('ghost');
   ghost.style.width = r.width + 'px';
+  ghost.style.height = r.height + 'px';
   document.body.appendChild(ghost);
   drag = { from: press.from, ghost, dx: x - r.left, dy: y - r.top, over: null, edgeTimer: null, edgeDir: 0 };
   card.classList.add('dragging');
-  if (navigator.vibrate) navigator.vibrate(15);
+  document.body.classList.add('is-dragging');
+  if (navigator.vibrate) navigator.vibrate(12);
   moveDrag(x, y);
+  requestAnimationFrame(() => ghost.classList.add('lifted')); // animates the "pick up"
+}
+function setEdge(dir) {
+  $('#edgeL').classList.toggle('active', dir < 0);
+  $('#edgeR').classList.toggle('active', dir > 0);
 }
 function moveDrag(x, y) {
-  drag.ghost.style.left = x - drag.dx + 'px';
-  drag.ghost.style.top = y - drag.dy + 'px';
+  drag.ghost.style.transform = `translate(${x - drag.dx}px, ${y - drag.dy}px)`;
   const row = document.elementFromPoint(x, y)?.closest('.day');
-  const date = row ? row.dataset.date : null;
+  const date = row && row.dataset.date !== drag.from ? row.dataset.date : null;
   if (date !== drag.over) {
     document.querySelectorAll('.day.over').forEach((d) => d.classList.remove('over'));
-    if (row) row.classList.add('over');
+    if (date) { row.classList.add('over'); row.dataset.hint = store.days.has(date) ? '⇄ Swap' : 'Move here'; }
     drag.over = date;
   }
-  const dir = x < 36 ? -1 : x > innerWidth - 36 ? 1 : 0; // hold at a screen edge to flip weeks
+  const dir = x < 44 ? -1 : x > innerWidth - 44 ? 1 : 0; // hold at a screen edge to flip weeks
   if (dir !== drag.edgeDir) {
     clearTimeout(drag.edgeTimer);
     drag.edgeDir = dir;
+    setEdge(dir);
     if (dir) drag.edgeTimer = setTimeout(function flip() {
-      goWeek(dir);
+      if (!drag) return;
+      slideWeek(dir);
       drag.over = null;
-      drag.edgeTimer = setTimeout(flip, 800);
-    }, 600);
+      drag.edgeTimer = setTimeout(flip, 900);
+    }, 550);
   }
 }
 function endDrag(cancelled) {
   const d = drag;
   clearTimeout(d.edgeTimer);
-  d.ghost.remove();
+  setEdge(0);
+  document.body.classList.remove('is-dragging');
   document.querySelectorAll('.day.over').forEach((x) => x.classList.remove('over'));
   drag = null;
   justDragged = true;
   setTimeout(() => (justDragged = false), 120);
-  if (!cancelled && d.over && d.over !== d.from) {
-    const a = store.days.get(d.from), b = store.days.get(d.over);
-    if (a) commit(b ? { [d.from]: b, [d.over]: a } : { [d.from]: null, [d.over]: a }, b ? 'Swapped' : 'Moved');
-  } else render();
+  const ok = !cancelled && d.over && d.over !== d.from && store.days.get(d.from);
+  // glide the card into its new slot (or back where it came from), then apply the change
+  const target = $(`.day[data-date="${ok ? d.over : d.from}"] .slot`);
+  const finish = () => {
+    d.ghost.remove();
+    if (ok) {
+      const a = store.days.get(d.from), b = store.days.get(d.over);
+      commit(b ? { [d.from]: b, [d.over]: a } : { [d.from]: null, [d.over]: a }, b ? 'Swapped' : 'Moved');
+    } else render();
+  };
+  if (!target) return finish();
+  const tr = target.getBoundingClientRect();
+  d.ghost.classList.remove('lifted');
+  d.ghost.classList.add('landing');
+  d.ghost.style.transform = `translate(${tr.left}px, ${tr.top}px)`;
+  setTimeout(finish, 170);
 }
 
 /* ---------- add / edit sheet ---------- */
