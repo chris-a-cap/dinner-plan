@@ -36,7 +36,7 @@ async function init() {
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController && !drag) location.reload(); });
   }
 }
-const APP_VERSION = '6';
+const APP_VERSION = '7';
 function banner(msg) { const b = $('#banner'); b.textContent = msg; b.hidden = false; }
 
 /* ---------- undo-able edits ---------- */
@@ -151,8 +151,7 @@ $('#shopView').addEventListener('click', (e) => {
 function cardHtml(e, key) {
   const r = e.tag ? null : store.recipes.get(e.rkey);
   const bits = r ? [r.link && '🔗', r.notes && '📝', r.photo && '📷'].filter(Boolean).join(' ') : '';
-  return `<div class="card${e.tag ? ' tag' : ''}${e.cooked ? ' done' : ''}" data-date="${key}">
-    ${e.tag ? '' : `<button type="button" class="check" data-check="${key}" aria-label="Mark as cooked">${e.cooked ? '✓' : ''}</button>`}
+  return `<div class="card${e.tag ? ' tag' : ''}" data-date="${key}">
     <div class="ct"><div class="cn">${esc(e.name)}</div>${bits ? `<div class="cm">${bits}</div>` : ''}</div></div>`;
 }
 
@@ -195,11 +194,12 @@ function renderWeek() {
 
 function stats() {
   const m = new Map();
+  const today = fmt(new Date());
   for (const [date, e] of store.days) {
     if (e.tag || !e.name) continue;
     const k = slug(e.name);
     const s = m.get(k) || { name: e.name, count: 0, last: '' };
-    if (e.cooked) { s.count++; if (date > s.last) s.last = date; }
+    if (date < today) { s.count++; if (date > s.last) s.last = date; } // a meal counts as cooked once its day has passed
     s.name = e.name;
     m.set(k, s);
   }
@@ -213,7 +213,7 @@ function renderFav() {
   let html = list.length ? list.map((s, i) => `<div class="fav"><div class="rank">${i + 1}</div>
       <div class="ct"><div class="cn">${esc(s.name)}</div>
       <div class="cm">Last cooked ${short(parse(s.last))}</div></div><div class="cnt">${s.count}×</div></div>`).join('')
-    : '<div class="empty">Nothing here yet.<br>Tap the circle on a dinner card after you cook it and it will show up here.</div>';
+    : '<div class="empty">Nothing here yet.<br>Meals show up here once their day has passed.</div>';
   html += `<div class="fbtns"><button type="button" class="btn" id="exportBtn">Export my data</button>
     <button type="button" class="btn" id="linkBtn">Copy private link</button></div>
     <div class="cm" style="text-align:center;margin-top:18px">Dinner Plan version ${APP_VERSION}</div>`;
@@ -246,7 +246,7 @@ $('#copyLast').onclick = () => {
   const changes = {};
   for (let i = 0; i < 7; i++) {
     const from = fmt(addDays(weekStart, i - 7)), to = fmt(addDays(weekStart, i)), e = store.days.get(from);
-    if (e && !store.days.has(to)) changes[to] = { ...e, cooked: false };
+    if (e && !store.days.has(to)) changes[to] = { ...e };
   }
   if (!Object.keys(changes).length) return toast('Nothing to copy (last week is empty, or this week is already filled).');
   commit(changes, 'Copied last week');
@@ -487,7 +487,7 @@ $('#form').addEventListener('submit', (e) => {
     if (!name) return f.name.focus();
     const rkey = slug(name);
     store.setRecipe(rkey, { name, link: f.link.value.trim(), notes: f.notes.value.trim(), ingredients: f.ingr.value.trim(), photo: editing.photo || '' });
-    entry = { name, rkey, cooked: !!(prev && !prev.tag && prev.rkey === rkey && prev.cooked) };
+    entry = { name, rkey };
   }
   closeSheet();
   commit({ [date]: entry }, 'Saved');
@@ -497,7 +497,7 @@ $('#aRepeat').onclick = () => {
   const d = editing.date, e = store.days.get(d), to = fmt(addDays(parse(d), 7));
   closeSheet();
   if (store.days.has(to)) return toast('Next week already has a dinner on that day.');
-  commit({ [to]: { ...e, cooked: false } }, `Repeated on ${short(parse(to))}`);
+  commit({ [to]: { ...e } }, `Repeated on ${short(parse(to))}`);
 };
 $('#aMove').onclick = () => {
   const m = $('#moveDate');
